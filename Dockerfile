@@ -1,17 +1,20 @@
+# syntax=docker/dockerfile:1
 FROM node:24.16.0 AS web
 WORKDIR /src/web
 COPY web/package*.json ./
-RUN npm ci
+RUN --mount=type=cache,id=dw-uscis-gongu-npm,target=/root/.npm npm ci
 COPY web/ ./
 RUN npm run build
 
 FROM golang:1.27.3 AS build
 WORKDIR /src
 COPY go.mod go.sum ./
-RUN go mod download
+RUN --mount=type=cache,id=dw-uscis-gongu-modules,target=/go/pkg/mod go mod download
 COPY . .
 COPY --from=web /src/web/dist ./web/dist
-RUN CGO_ENABLED=0 go build -trimpath -o /server .
+RUN --mount=type=cache,id=dw-uscis-gongu-modules,target=/go/pkg/mod \
+    --mount=type=cache,id=dw-uscis-gongu-go,target=/root/.cache/go-build \
+    CGO_ENABLED=0 go build -trimpath -o /server .
 
 FROM alpine:3.23
 RUN addgroup -S app && adduser -S -G app app && \
